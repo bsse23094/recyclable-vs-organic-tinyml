@@ -1,0 +1,19 @@
+# Recyclable-vs-Organic TinyML  --  Python dependencies
+# Tested with Python 3.10-3.12.
+#
+# IMPORTANT: we pin legacy Keras 2 (tf-keras) and force it via TF_USE_LEGACY_KERAS=1
+# (set automatically in src/__init__.py). TF 2.16+ defaults to Keras 3, whose
+# INT8 TFLite converter path is unstable and not what Edge Impulse / TFLite-Micro
+# expect. Do not remove tf-keras.
+
+tensorflow-cpu==2.18.1     # use `tensorflow==2.18.1` instead if you have a GPU
+tf-keras==2.18.0
+
+opencv-python==4.13.0.92
+numpy>=1.26,<3
+scikit-learn>=1.4
+matplotlib>=3.8
+Pillow>=10.0
+PyYAML>=6.0
+kagglehub>=0.3.0
+tqdm>=4.66

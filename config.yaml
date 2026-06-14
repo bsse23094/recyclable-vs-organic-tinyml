@@ -1,0 +1,95 @@
+# =============================================================================
+# config.yaml  --  Single source of truth for the whole pipeline.
+# Every script reads this file. Change behaviour here, not in the code.
+#
+# Two presets ship by default:
+#   demo   -> MobileNetV2 alpha=0.35, 96x96, ImageNet transfer learning.
+#             Highest accuracy, best for tomorrow's live demo. ~598 KB INT8.
+#   deploy -> MobileNetV2 alpha=0.20, 64x64, trained from scratch.
+#             Genuinely fits the STM32U585 budget. ~331 KB INT8.
+#
+# Switch with:  active_preset: demo   (or)   active_preset: deploy
+# or override at runtime:  python scripts/train.py --preset deploy
+# =============================================================================
+
+active_preset: demo
+
+# Class definition (index order is fixed and must not change).
+#   index 0 -> recyclable   (Class 0 in the project brief)
+#   index 1 -> organic      (Class 1 in the project brief)
+classes:
+  - recyclable
+  - organic
+
+# Source-dataset folder-name -> our class name.
+# The Kaggle "Waste Classification data" set uses R (Recyclable) and O (Organic).
+label_remap:
+  R: recyclable
+  O: organic
+  RECYCLABLE: recyclable
+  ORGANIC: organic
+
+# Kaggle dataset slug downloaded by scripts/01_download_dataset.py
+dataset:
+  kaggle_slug: "techsash/waste-classification-data"
+  raw_dir: "data/raw"
+  processed_dir: "data/processed"   # pooled, remapped: processed/<class>/*.jpg
+  splits_dir: "data/splits"         # splits/{train,val,test}/<class>/*.jpg
+  split_ratios: { train: 0.70, val: 0.15, test: 0.15 }
+  max_per_class: 0                  # 0 = use all; set e.g. 4000 for a fast demo run
+
+paths:
+  models_dir: "models"
+  logs_dir: "logs"
+
+train:
+  seed: 42
+  batch_size: 32
+  epochs_head: 15          # phase 1: train classifier head (base frozen)
+  epochs_finetune: 8       # phase 2: unfreeze top layers (transfer presets only)
+  lr_head: 0.001
+  lr_finetune: 0.00005
+  fine_tune_at: 100        # unfreeze base layers from this index onward
+  early_stopping_patience: 6
+  reduce_lr_patience: 3
+
+augment:
+  flip: true
+  rotation: 0.08           # fraction of 2*pi
+  zoom: 0.12
+  contrast: 0.15
+  brightness: 0.15
+  translation: 0.08
+
+# -----------------------------------------------------------------------------
+presets:
+
+  demo:
+    alpha: 0.35
+    input_size: 96
+    weights: imagenet      # transfer learning
+    fine_tune: true
+
+  deploy:
+    alpha: 0.20
+    input_size: 64
+    weights: null          # no ImageNet weights exist below alpha 0.35 -> scratch
+    fine_tune: false       # nothing to unfreeze; the whole net trains
+    # Scratch training from random init takes much longer to "break symmetry"
+    # than the transfer-learning demo preset, so it gets its own schedule:
+    # a slightly higher LR, more epochs, and more patience before stopping.
+    lr_head: 0.005
+    epochs_head: 25
+    early_stopping_patience: 10
+    reduce_lr_patience: 5
+
+  # Optional extra: smallest possible build (~198 KB INT8).
+  nano:
+    alpha: 0.10
+    input_size: 64
+    weights: null
+    fine_tune: false
+    lr_head: 0.005
+    epochs_head: 25
+    early_stopping_patience: 10
+    reduce_lr_patience: 5
