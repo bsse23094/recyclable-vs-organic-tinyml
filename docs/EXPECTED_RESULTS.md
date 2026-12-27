@@ -1,6 +1,6 @@
 # Results
 
-This document records the **actual measured numbers** from a full run of this
+This document records the **desktop results and memory estimates** from a full run of this
 pipeline (download → dedup-aware split → train → export → evaluate), how to
 read the artifacts each script produces, and what counts as a "passing" model
 for the presentation.
@@ -8,15 +8,14 @@ for the presentation.
 > **Framing for the presentation:** every number below — sizes, arena
 > estimate, *and* accuracy — comes from a real run of this exact code on the
 > full `techsash/waste-classification-data` dataset (35,108 train / 7,524 val
-> / 7,522 test images), after deduplicating near-identical images so no image
-> appears in more than one split (see README, "Data leakage prevention").
+> / 7,522 test images), after grouping matching MD5 or 64-bit average hashes within each class; this does not establish absence of all near-duplicates or cross-label leakage (see README, "Data leakage prevention").
 > `deploy`/`nano` sizes are also measured (size depends only on the model
 > graph/parameter count), but their **accuracy was not validated** — see
 > Section 2.
 
 ---
 
-## 1. Model size and memory (measured)
+## 1. Model size (measured) and RAM (estimated)
 
 Produced by `scripts/export_tflite.py`, which builds the real `build_model`
 graph, converts to INT8 with int8 I/O, and measures the `.tflite` on disk.
@@ -27,11 +26,7 @@ graph, converts to INT8 with int8 I/O, and measures the `.tflite` on disk.
 | `deploy` | 0.20  | 64×64 | scratch             | 202,898 | 311.0 KB  | **352.7 KB** ✅ | **138 KB** ✅    |
 | `nano`   | 0.10  | 64×64 | scratch             |  95,874 |    —      | ~210 KB (not exported) | ~90–110 KB |
 
-STM32U585 budget for context: **2 MB flash, 786 KB SRAM**. Both exported
-presets fit flash and SRAM comfortably (`flash_fits_U585` / `ram_fits_U585`
-both `true` in `models/*_export.json`). `demo` is over the 500 KB *model*
-target on purpose (it buys accuracy and still fits the chip with room to
-spare); `deploy` is the literal "<500 KB INT8" answer at 352.7 KB.
+STM32U585 budget for context: **2 MB flash, 786 KB SRAM**. The recorded desktop export sizes and approximate arena estimates are below these limits; the JSON flags compare only those values against the nominal budgets. Actual generated firmware size, target runtime scratch space, camera buffers, stack and peak RAM must be measured on hardware. The demo exceeds 500 KB; deploy is recorded at 352.7 KB but did not converge.
 
 ---
 
@@ -40,8 +35,7 @@ spare); `deploy` is the literal "<500 KB INT8" answer at 352.7 KB.
 ### `demo` — validated end-to-end ✅
 
 Test set: 7,522 held-out images (3,332 recyclable / 4,190 organic), held out
-via the dedup-aware split (no near-duplicate of any test image appears in
-train or val).
+via the within-class hash-grouped split described above. Distinct hashes and cross-class duplicates are not ruled out by this method.
 
 | metric              | Keras float32 | INT8 `.tflite` |
 |---------------------|---------------|----------------|
@@ -135,14 +129,12 @@ that is the non-convergence signature described above.)
 
 ### `scripts/export_tflite.py`
 - `models/<model_stub>_float32.tflite` — reference float model.
-- `models/<model_stub>_int8.tflite` — **the deployable artifact** (laptop demo
-  and STM32 both use this one).
+- `models/<model_stub>_int8.tflite` — **the intended shared artifact** for desktop inference and later STM32 import.
 - `models/<model_stub>_export.json` — sizes in KB, arena estimate, U585 fit
   check (`flash_fits_U585`, `ram_fits_U585` booleans).
 
 How to read it: confirm `*_int8.tflite` matches the size table above and that
-the JSON fit check is `true/true`. That JSON is your "it fits the chip"
-evidence for a professor question.
+the JSON size/arena flags are true. The arena value is a heuristic (two largest intermediate tensors plus 10 KB), not a hardware measurement. Use the flags as a preliminary budget check; verify full flash and RAM on the target.
 
 ### `scripts/evaluate.py`
 - Prints accuracy, precision, recall, F1 to the console.
@@ -189,7 +181,7 @@ modes exist.
 
 > MobileNetV2-0.35 @ 96×96, INT8 = **605.1 KB** (measured), **92.6%** test
 > accuracy (INT8, vs 92.3% float32 — quantization cost ≈ 0%), arena **258 KB**
-> (measured) — fits STM32U585's 2 MB flash / 786 KB SRAM with room to spare. A
+> (estimated offline), below the nominal SRAM budget; actual board fit is unverified. A
 > **352.7 KB** `deploy` preset meets the strict <500 KB budget if required
 > (size measured; scratch-training accuracy not yet validated — documented as
 > future work).
