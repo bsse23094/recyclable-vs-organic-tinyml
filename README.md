@@ -5,9 +5,9 @@ A complete, reproducible TinyML pipeline that classifies a camera image as
 TensorFlow Lite (INT8)** and designed from the first line of code for
 deployment to an **STM32U585** microcontroller.
 
-The laptop application (real-time OpenCV webcam demo) and the embedded target
-run **the exact same INT8 `.tflite` artifact** — the laptop is the development
-and demonstration surface, not a separate desktop-only solution.
+The laptop application runs the exported INT8 .tflite model using OpenCV.
+The STM32U585 roadmap targets the same model artifact; an on-device build,
+validation, and measured device memory and latency are still required.
 
 ---
 
@@ -82,7 +82,9 @@ test** — silent data leakage that inflates test accuracy without you knowing.
    via union-find.
 4. **Whole clusters** (never individual images) are assigned to train/val/test,
    greedily balancing each split toward its target ratio (70/15/15). This
-   guarantees no near-duplicate image can cross a split boundary.
+   keeps matching-hash clusters together within each class. This reduces
+   leakage risk but cannot guarantee that all near duplicates or cross-class
+   copies are identified.
 
 Measured result on this dataset:
 
@@ -111,13 +113,13 @@ The brief asks for MobileNetV2 at **alpha 0.1–0.2** with an **INT8 model under
 
 So this repo ships **two first-class presets** (select in `config.yaml` or with
 `--preset`), letting you choose the right trade-off rather than pretending the
-tension doesn't exist. **All sizes below are measured from this exact code**
+tension doesn't exist. **Exported file sizes are historical measurements; RAM arena values are estimates**
 (INT8, int8 I/O, with preprocessing baked into the graph):
 
 | preset   | alpha | input | weights            | params  | float32 | INT8 size | est. RAM arena |
 |----------|-------|-------|--------------------|---------|---------|-----------|----------------|
-| `demo`   | 0.35  | 96×96 | ImageNet (transfer)| 412,770 | 532.4 KB| **605.1 KB** ✅ measured | **258 KB** ✅ measured |
-| `deploy` | 0.20  | 64×64 | scratch            | 202,898 | 311.0 KB| **352.7 KB** ✅ measured | **138 KB** ✅ measured |
+| `demo`   | 0.35  | 96×96 | ImageNet (transfer)| 412,770 | 532.4 KB| **605.1 KB** ✅ measured | **258 KB** estimated |
+| `deploy` | 0.20  | 64×64 | scratch            | 202,898 | 311.0 KB| **352.7 KB** ✅ measured | **138 KB** estimated |
 | `nano`   | 0.10  | 64×64 | scratch            |  95,874 |    —    | **~210 KB** (projected, not exported) | ~90–110 KB |
 
 How to read this:
@@ -125,8 +127,8 @@ How to read this:
 - **`demo`** — the **fully trained, fully measured** build, and the one used
   for the live demo. Transfer learning gives the highest, most stable accuracy
   with the least training. At 605.1 KB it is *over* the conservative 500 KB
-  target but **fits the STM32U585 comfortably** (the U585 has **2 MB flash /
-  786 KB SRAM**, est. arena 258 KB), so it is genuinely deployable.
+  target but appears to fit the STM32U585 resource budget (the U585 has **2 MB flash /
+  786 KB SRAM**, est. arena 258 KB), but actual firmware and camera buffers must be validated on-device.
 - **`deploy`** — the **literal-budget** design: **352.7 KB INT8 measured**
   (under 500 KB), alpha 0.2 exactly as requested, trained from scratch.
   **Training note:** in this run, the from-scratch `deploy` head did not break
